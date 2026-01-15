@@ -1,0 +1,77 @@
+{
+  "name": "environment",
+  "displayName": "Environment Hotswap",
+  "description": "Quickly switch between .env.* configurations",
+  "publisher": "Brandoncapecci",
+  "version": "0.0.1",
+  "icon": "resources/icon.png",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [],
+  "main": "./out/extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "Environment",
+      "properties": {
+        "environment.useCommand": {
+          "type": "string",
+          "default": "npm run env:use",
+          "description": "Command to switch environments. The environment name will be appended (e.g., 'npm run env:use staging')"
+        },
+        "environment.syncCommand": {
+          "type": "string",
+          "default": "npm run env:sync",
+          "description": "Command to sync environments from remote source. Leave empty to hide the sync button."
+        }
+      }
+    },
+    "views": {
+      "explorer": [
+        {
+          "id": "envSwapView",
+          "name": "Environment"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "envSwap.use",
+        "title": "Use Environment"
+      },
+      {
+        "command": "envSwap.sync",
+        "title": "Sync Environments",
+        "icon": "$(sync)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "envSwap.sync",
+          "when": "view == envSwapView && config.environment.syncCommand",
+          "group": "navigation"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "envSwapView",
+        "contents": "No environments found.\n\nCreate `.env.*` files in your workspace root to get started (e.g., `.env.staging`, `.env.prod`).\n\n[Open Workspace Folder](command:vscode.openFolder)"
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.85.0",
+    "@types/node": "^20.0.0",
+    "typescript": "^5.3.0"
+  }
+}
