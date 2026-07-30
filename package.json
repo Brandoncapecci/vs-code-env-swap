@@ -3,7 +3,7 @@
   "displayName": "Environment Hotswap",
   "description": "Quickly switch between .env.* configurations",
   "publisher": "Brandoncapecci",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "icon": "resources/icon.png",
   "engines": {
     "vscode": "^1.85.0"
@@ -11,7 +11,20 @@
   "categories": [
     "Other"
   ],
-  "activationEvents": [],
+  "capabilities": {
+    "virtualWorkspaces": false,
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Switching an environment runs a configurable shell command in a terminal, so those commands are not taken from an untrusted workspace.",
+      "restrictedConfigurations": [
+        "environment.useCommand",
+        "environment.syncCommand"
+      ]
+    }
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "main": "./out/extension.js",
   "contributes": {
     "configuration": {
@@ -20,47 +33,108 @@
         "environment.useCommand": {
           "type": "string",
           "default": "npm run env:use",
-          "description": "Command to switch environments. The environment name will be appended (e.g., 'npm run env:use staging')"
+          "order": 1,
+          "markdownDescription": "Command that switches environments. The environment name is appended, e.g. `npm run env:use staging`."
         },
         "environment.syncCommand": {
           "type": "string",
           "default": "npm run env:sync",
-          "description": "Command to sync environments from remote source. Leave empty to hide the sync button."
+          "order": 2,
+          "markdownDescription": "Command that pulls environment files from your source of truth. Leave empty to hide the sync button."
+        },
+        "environment.sourceAfterUse": {
+          "type": "boolean",
+          "default": true,
+          "order": 3,
+          "markdownDescription": "Append `&& source .env` so the new values apply to the terminal itself. This is POSIX-shell syntax — turn it off on PowerShell, cmd, or fish."
+        },
+        "environment.statusBar": {
+          "type": "boolean",
+          "default": true,
+          "order": 4,
+          "description": "Show the current environment in the status bar."
         }
       }
     },
     "views": {
       "explorer": [
         {
-          "id": "envSwapView",
+          "id": "environmentView",
           "name": "Environment"
         }
       ]
     },
     "commands": [
       {
-        "command": "envSwap.use",
-        "title": "Use Environment"
+        "command": "environment.switch",
+        "title": "Switch Environment",
+        "category": "Environment",
+        "icon": "$(arrow-swap)"
       },
       {
-        "command": "envSwap.sync",
+        "command": "environment.use",
+        "title": "Use Environment",
+        "category": "Environment"
+      },
+      {
+        "command": "environment.sync",
         "title": "Sync Environments",
+        "category": "Environment",
         "icon": "$(sync)"
+      },
+      {
+        "command": "environment.refresh",
+        "title": "Re-read Now",
+        "category": "Environment",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "environment.openFile",
+        "title": "Open Environment File",
+        "category": "Environment",
+        "icon": "$(go-to-file)"
       }
     ],
     "menus": {
       "view/title": [
         {
-          "command": "envSwap.sync",
-          "when": "view == envSwapView && config.environment.syncCommand",
+          "command": "environment.sync",
+          "when": "view == environmentView && config.environment.syncCommand",
+          "group": "navigation@1"
+        },
+        {
+          "command": "environment.refresh",
+          "when": "view == environmentView",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "environment.openFile",
+          "when": "view == environmentView && viewItem =~ /\\bopenable\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "environment.use",
+          "when": "view == environmentView && viewItem =~ /\\bswitchable\\b/",
           "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "environment.openFile",
+          "when": "false"
+        },
+        {
+          "command": "environment.use",
+          "when": "false"
         }
       ]
     },
     "viewsWelcome": [
       {
-        "view": "envSwapView",
-        "contents": "No environments found.\n\nCreate `.env.*` files in your workspace root to get started (e.g., `.env.staging`, `.env.prod`).\n\n[Open Workspace Folder](command:vscode.openFolder)"
+        "view": "environmentView",
+        "contents": "No environments found.\n\nCreate `.env.*` files in your workspace root to get started (e.g. `.env.staging`, `.env.prod`).\n\n[Open Workspace Folder](command:vscode.openFolder)"
       }
     ]
   },
@@ -70,8 +144,8 @@
     "watch": "tsc -watch -p ./"
   },
   "devDependencies": {
-    "@types/vscode": "^1.85.0",
     "@types/node": "^20.0.0",
+    "@types/vscode": "^1.85.0",
     "typescript": "^5.3.0"
   }
 }

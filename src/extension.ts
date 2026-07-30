@@ -1,102 +1,47 @@
 import * as vscode from 'vscode';
-import { EnvSwapProvider, EnvItem } from './envSwapProvider';
+import { EnvProvider } from './envProvider';
+import { registerCommands } from './commands';
+import { StatusBar } from './statusBar';
+import { SECTION } from './settings';
 
-const TERMINAL_NAME = 'Environment';
-
-function getConfig() {
-  const config = vscode.workspace.getConfiguration('environment');
-  return {
-    useCommand: config.get<string>('useCommand') || 'npm run env:use',
-    syncCommand: config.get<string>('syncCommand') || '',
-  };
-}
-
-function getWorkspaceRoot(): string | undefined {
-  return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-}
-
-function getOrCreateTerminal(): vscode.Terminal {
-  return vscode.window.terminals.find(t => t.name === TERMINAL_NAME)
-    ?? vscode.window.createTerminal(TERMINAL_NAME);
-}
-
-function runInTerminal(command: string): boolean {
-  if (!getWorkspaceRoot()) {
-    vscode.window.showErrorMessage('Please open a workspace folder first.');
-    return false;
-  }
-
-  const terminal = getOrCreateTerminal();
-  terminal.show();
-  terminal.sendText(command);
-  return true;
-}
-
-function runUseCommand(envName: string): void {
-  const { useCommand } = getConfig();
-  runInTerminal(`${useCommand} ${envName} && source .env`);
-}
+/** How long after a read a window-focus event is treated as redundant. */
+const FOCUS_COOLDOWN_MS = 2000;
 
 export function activate(context: vscode.ExtensionContext) {
-  const provider = new EnvSwapProvider();
-
-  // Status bar item
-  const statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
-  statusBarItem.command = 'envSwap.showQuickPick';
-
-  function updateStatusBar() {
-    const currentEnv = provider.getCurrentEnv();
-    if (currentEnv) {
-      statusBarItem.text = `$(database) ${currentEnv}`;
-      statusBarItem.tooltip = `Current environment: ${currentEnv} (click to switch)`;
-      statusBarItem.show();
-    } else {
-      statusBarItem.hide();
-    }
-  }
-
-  // Update status bar when tree data changes
-  provider.onDidChangeTreeData(() => updateStatusBar());
-  updateStatusBar();
+  const provider = new EnvProvider();
+  const statusBar = new StatusBar();
 
   context.subscriptions.push(
-    vscode.window.createTreeView('envSwapView', {
+    vscode.window.createTreeView('environmentView', {
       treeDataProvider: provider,
-      showCollapseAll: false
+      showCollapseAll: false,
     }),
     provider,
-    statusBarItem,
-    vscode.commands.registerCommand('envSwap.use', (item: EnvItem) => {
-      if (item) {
-        runUseCommand(item.envName);
+    statusBar,
+
+    provider.onDidLoad(state => statusBar.render(state)),
+
+    // Coming back to the window is when a stale reading matters most: `.env`
+    // may have been rewritten by a script outside the editor.
+    vscode.window.onDidChangeWindowState(windowState => {
+      if (windowState.focused && Date.now() - provider.lastLoadedAt > FOCUS_COOLDOWN_MS) {
+        provider.load();
       }
     }),
-    vscode.commands.registerCommand('envSwap.sync', () => {
-      const { syncCommand } = getConfig();
-      if (syncCommand) {
-        runInTerminal(syncCommand);
+
+    vscode.workspace.onDidChangeConfiguration(event => {
+      if (event.affectsConfiguration(SECTION)) {
+        provider.load();
       }
     }),
-    vscode.commands.registerCommand('envSwap.showQuickPick', async () => {
-      const items = provider.getChildren();
-      if (items.length === 0) {
-        vscode.window.showInformationMessage('No environments found.');
-        return;
-      }
 
-      const selected = await vscode.window.showQuickPick(
-        items.map(item => ({
-          label: item.envName,
-          description: item.isCurrent ? '(current)' : undefined,
-        })),
-        { placeHolder: 'Select environment' }
-      );
-
-      if (selected) {
-        runUseCommand(selected.label);
-      }
-    })
+    // A folder added or removed changes which root is scanned.
+    vscode.workspace.onDidChangeWorkspaceFolders(() => provider.load())
   );
+
+  registerCommands(context, provider);
+
+  provider.load();
 }
 
 export function deactivate() {}
